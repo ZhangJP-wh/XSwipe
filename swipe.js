@@ -48,11 +48,31 @@
  })
  if(location.pathname==='/home'&&location.hash==='#xswipe-start'){
    let attempts=0
+   const host=document.createElement('div')
+   host.style.cssText='all:initial;position:fixed;inset:12px 12px auto;z-index:2147483647;pointer-events:none'
+   const shadow=host.attachShadow({mode:'closed'})
+   const status=document.createElement('div')
+   status.lang='zh-CN'
+   status.setAttribute('role','status')
+   status.style.cssText='box-sizing:border-box;max-width:28rem;margin-inline:auto;padding:10px 14px;border:1px solid #697483;border-radius:12px;background:#252c34;color:white;font:400 0.875rem/1.5 system-ui,sans-serif;overflow-wrap:anywhere'
+   shadow.append(status)
+   document.documentElement.append(host)
+   status.textContent='正在寻找可播放的 X 视频…'
    const poll=setInterval(()=>{
-     if(location.pathname!=='/home'||location.hash!=='#xswipe-start'||++attempts>45)return clearInterval(poll)
+     if(location.pathname!=='/home'||location.hash!=='#xswipe-start'){
+       host.remove()
+       return clearInterval(poll)
+     }
+     if(++attempts>45){
+       clearInterval(poll)
+       status.textContent='暂未找到视频。请检查登录状态，或在首页手动点开视频。'
+       setTimeout(()=>host.remove(),9000)
+       return
+     }
      const item=findVideo(false)
      if(item){
        clearInterval(poll)
+       host.remove()
        location.replace(item.url)
      }else if(attempts>5&&attempts%3===0&&document.querySelector('article')){
        scrollBy(0,innerHeight*.8)
