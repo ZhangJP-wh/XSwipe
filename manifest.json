@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "X 滑动刷视频",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "从当前视频打开独立的手机尺寸 X 窗口，进入原生视频推荐。",
   "content_scripts": [
     {
@@ -60,6 +60,6 @@
       "256": "icons/256.png",
       "512": "icons/512.png"
     },
-    "default_title": "XSwipe · 在 X 上打开当前视频的推荐流"
+    "default_title": "XSwipe · 打开 X 推荐视频流"
   }
 }
