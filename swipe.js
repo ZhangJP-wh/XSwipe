@@ -4,8 +4,11 @@
    const id=location.pathname.match(/status\/(\d+)/)?.[1]
    let tries=0
    const poll=setInterval(()=>{
-     if(++tries>60||!location.pathname.includes('/status/'+id))return clearInterval(poll)
-     const v=[...document.querySelectorAll('video')].find(x=>x.getBoundingClientRect().width>100)
+     if(++tries>60||!location.pathname.includes('/status/'+id)||(new URLSearchParams(location.search).get('currentTweet')||id)!==id)return clearInterval(poll)
+     const v=[...document.querySelectorAll('video')].find(x=>{
+       const r=x.getBoundingClientRect()
+       return r.width>100&&r.top<innerHeight&&r.bottom>0&&r.right>0&&r.left<innerWidth
+     })
      if(!v||v.readyState<1)return
      clearInterval(poll)
      const t=Number(mobile[1])/1000
@@ -18,7 +21,7 @@
    const candidates=[]
    const modal=document.querySelector('[aria-modal="true"]')
    const scope=document.fullscreenElement||modal||document
-   for(const el of scope.querySelectorAll('video,[data-testid="videoPlayer"],[aria-label="视频"],[aria-label="Video"],[data-testid="playButton"]')){
+   for(const el of scope.querySelectorAll('video,[data-testid="videoPlayer"],[aria-label="嵌入式视频"],[aria-label="Embedded video"],[aria-label^="播放 视频"],[aria-label^="Play video"],[aria-label="视频"],[aria-label="Video"],[data-testid="playButton"]')){
      const r=el.getBoundingClientRect()
      if(!r.width||!r.height||visibleOnly&&(r.bottom<0||r.top>innerHeight)||r.right<0||r.left>innerWidth)continue
      const v=el.matches('video')?el:el.querySelector('video')
@@ -36,7 +39,7 @@
    const route=location.pathname.match(/^\/([\w]+)\/status\/(\d+)\/video\/(\d+)/)
    const match=(modal&&route)||link?.pathname.match(/^\/(\w+)\/status\/(\d+)(?:\/video\/(\d+))?/)||route||post?.querySelector('a[href*="/status/"]')?.pathname.match(/^\/(\w+)\/status\/(\d+)/)
    if(!match)continue
-   const url='https://x.com/'+match[1]+'/status/'+match[2]+'/mediaviewer?source=tweet#xswipe-'+Math.round((v?.currentTime||0)*1000)
+   const url='https://x.com/'+match[1]+'/status/'+match[2]+'/mediaViewer?source=tweet#xswipe-'+Math.round((v?.currentTime||0)*1000)
    return {url,v}
    }
  }
@@ -73,7 +76,9 @@
      if(item){
        clearInterval(poll)
        host.remove()
-       location.replace(item.url)
+       chrome.runtime.sendMessage({action:"startVideo",url:item.url}).catch(()=>false).then(ok=>{
+         if(!ok)location.replace(item.url)
+       })
      }else if(attempts>5&&attempts%3===0&&document.querySelector('article')){
        scrollBy(0,innerHeight*.8)
      }

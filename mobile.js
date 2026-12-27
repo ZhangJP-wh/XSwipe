@@ -1,7 +1,11 @@
 (()=>{
- if(location.href!=='https://x.com/home#xswipe-start'&&(!/^#xswipe-\d+$/.test(location.hash)||!location.pathname.match(/\/status\/\d+\/mediaviewer$/)))return
- const ua='Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
- for(const [key,value] of Object.entries({userAgent:ua,platform:'iPhone',maxTouchPoints:5,userAgentData:undefined}))
+ if(location.href!=='https://x.com/home#xswipe-start'&&(!/^#xswipe-\d+$/.test(location.hash)||!location.pathname.match(/\/status\/\d+\/media[Vv]iewer$/)))return
+ const ua='Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Mobile Safari/537.36'
+ for(const [key,value] of Object.entries({userAgent:ua,platform:'Linux armv8l',maxTouchPoints:5,userAgentData:undefined}))
    Object.defineProperty(navigator,key,{get:()=>value,configurable:true})
  window.ontouchstart=null
+ for(const [key,value] of Object.entries({width:390,availWidth:390,height:844,availHeight:844}))
+   Object.defineProperty(screen,key,{get:()=>value,configurable:true})
+ const match=window.matchMedia.bind(window)
+ window.matchMedia=q=>match(String(q).replace(/\((?:any-)?(?:pointer:\s*coarse|hover:\s*none)\)/gi,'(min-width: 0px)').replace(/\((?:any-)?(?:pointer:\s*fine|hover:\s*hover)\)/gi,'(max-width: 0px)'))
 })()
