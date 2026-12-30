@@ -108,7 +108,7 @@
     if(vertical){
       if(!e.repeat)move(video,e.key==='ArrowDown'?1:-1)
     }else{
-      video.currentTime=Math.min(video.duration,Math.max(0,video.currentTime+(e.key==='ArrowRight'?10:-10)))
+      video.currentTime=Math.min(video.duration,Math.max(0,video.currentTime+(e.key==='ArrowRight'?5:-5)))
       showTime(video)
     }
   },true)
