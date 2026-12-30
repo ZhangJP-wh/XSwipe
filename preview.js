@@ -2,26 +2,14 @@
 function sendPreview(port,video){
   const canvas=document.createElement('canvas')
   const ctx=canvas.getContext('2d',{alpha:false})
-  const src=video.currentSrc
-  let timer,waiting=false
-  const stop=()=>{clearInterval(timer);port.disconnect()}
-  port.onDisconnect.addListener(()=>clearInterval(timer))
-  port.onMessage.addListener(()=>{waiting=false})
-  function frame(){
-    if(!video.isConnected||src!==video.currentSrc||video.ended)return stop()
-    if(waiting||video.readyState<2)return
-    try{
-      const scale=Math.min(1,800/Math.max(video.videoWidth,video.videoHeight))
-      canvas.width=Math.round(video.videoWidth*scale)
-      canvas.height=Math.round(video.videoHeight*scale)
-      ctx.drawImage(video,0,0,canvas.width,canvas.height)
-      waiting=true
-      port.postMessage({image:canvas.toDataURL('image/jpeg',0.75),time:video.currentTime})
-    }catch{stop()}
-  }
-  timer=setInterval(frame,80)
-  frame()
-  setTimeout(stop,30000)
+  if(video.readyState<2||video.ended)return port.disconnect()
+  try{
+    const scale=Math.min(1,800/Math.max(video.videoWidth,video.videoHeight))
+    canvas.width=Math.round(video.videoWidth*scale)
+    canvas.height=Math.round(video.videoHeight*scale)
+    ctx.drawImage(video,0,0,canvas.width,canvas.height)
+    port.postMessage({image:canvas.toDataURL('image/jpeg',0.75),time:video.currentTime})
+  }catch{port.disconnect()}
 }
 
 function previewViewer(){
@@ -50,8 +38,7 @@ function previewViewer(){
     image.src=data.image
     if(!host.isConnected)document.documentElement.append(host)
     clearTimeout(expiry)
-    expiry=setTimeout(stop,1500)
-    port.postMessage(true)
+    expiry=setTimeout(stop,30000)
   })
   window.addEventListener('pagehide',stop,{once:true})
   window.addEventListener('pointerdown',stop,{once:true,capture:true})

@@ -94,13 +94,21 @@
    }
  }
  chrome.runtime.onConnect.addListener(port=>{
-   if(!selected?.v||selected.url!==port.name||selected.v.paused||!selected.v.isConnected)return port.disconnect()
+   if(!selected?.v||selected.url!==port.name||selected.v.currentSrc!==selected.src||!selected.v.isConnected)return port.disconnect()
    sendPreview(port,selected.v)
  })
  chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
-   if(msg.action==='handoff'){
-     if(selected?.url===msg.url&&selected.v?.currentSrc===selected.src)selected.v?.pause()
-     selected=null
+   if(msg.action==='popupOpened'){
+     const video=selected?.v
+     if(video?.isConnected&&video.currentSrc===selected.src&&!video.paused){
+       video.pause()
+     }else if(!video||!video.isConnected){
+       const visible=[...document.querySelectorAll('video')].find(v=>{
+         const r=v.getBoundingClientRect()
+         return !v.paused&&r.width>0&&r.height>0&&r.top<innerHeight&&r.bottom>0&&r.left<innerWidth&&r.right>0
+       })
+       visible?.pause()
+     }
      return
    }
    if(msg.action!=='openFeed')return

@@ -35,6 +35,8 @@ chrome.action.onClicked.addListener(async tab=>{
 async function openMobile(url,desktop){
    const w=await chrome.windows.create({type:'popup',width:390,height:850,url:'about:blank'})
    const id=w.tabs[0].id
+   // Pause only after Chrome has actually opened the popup.
+   chrome.tabs.sendMessage(desktop,{action:'popupOpened'},{frameId:0}).catch(()=>{})
    const ua='Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Mobile Safari/537.36'
    const headers=[{header:'user-agent',operation:'set',value:ua},...['sec-ch-ua','sec-ch-ua-platform','sec-ch-ua-mobile'].map(header=>({header,operation:'remove'}))]
    await net.updateSessionRules({removeRuleIds:[id],addRules:[{id,action:{type:'modifyHeaders',requestHeaders:headers},condition:{tabIds:[id],urlFilter:'|https://x.com/',resourceTypes:['main_frame','xmlhttprequest']}}]})
@@ -70,7 +72,6 @@ chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
   }
   if(ready&&launch){
     launches.delete(sender.tab.id)
-    if(launch.source)chrome.tabs.sendMessage(launch.source,{action:'handoff',url:launch.url}).catch(()=>{})
   }
   if(!enter&&msg.action!=='isPortrait')return
   const id=sender.tab.id
@@ -104,7 +105,6 @@ chrome.runtime.onConnect.addListener(port=>{
   }
   const source=chrome.tabs.connect(launch.source,{name:launch.url,frameId:0})
   source.onMessage.addListener(data=>port.postMessage(data))
-  port.onMessage.addListener(()=>source.postMessage(true))
   port.onDisconnect.addListener(()=>source.disconnect())
   source.onDisconnect.addListener(()=>port.disconnect())
 })
