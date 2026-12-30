@@ -59,6 +59,46 @@ async function navigate(id,url){
    await chrome.tabs.update(id,{url:destination.href})
 }
 
+// Keep the real viewport narrow, including CSS media queries and resize observers.
+const fitting=new Map()
+function fitPortrait(windowId,tabId,viewport){
+  if(fitting.has(windowId))return fitting.get(windowId)
+  const task=resizePopup(windowId,tabId,viewport).finally(()=>fitting.delete(windowId))
+  fitting.set(windowId,task)
+  return task
+}
+
+async function resizePopup(windowId,tabId,viewport){
+  let w=await chrome.windows.get(windowId,{populate:true})
+  if(w.type!=='popup'||w.state==='minimized'||w.tabs?.length!==1||w.tabs[0].id!==tabId)return
+  if(w.state==='maximized'||w.state==='fullscreen'){
+    await chrome.windows.update(windowId,{state:'normal'})
+    w=await chrome.windows.get(windowId)
+  }
+  if(w.state!=='normal')return
+  let width=Math.min(460,Math.max(360,w.width))
+  if(viewport?.width>460&&w.width<=460){
+    width=Math.max(360,Math.floor(w.width*440/viewport.width))
+  }
+  let height=Math.max(640,Math.ceil(width*1.6)+32,w.height)
+  if(viewport?.height>0&&viewport.height<viewport.width*1.5&&width===w.width){
+    height=Math.max(height,Math.ceil(w.height*viewport.width*1.55/viewport.height))
+  }
+  height=Math.min(height,Math.max(1000,w.height))
+  if(width!==w.width||height!==w.height)await chrome.windows.update(windowId,{width,height})
+}
+
+chrome.windows.onBoundsChanged.addListener(async w=>{
+  if(w.type!=='popup'||w.state==='minimized')return
+  try{
+    const [tab]=await chrome.tabs.query({windowId:w.id,active:true})
+    if(!tab)return
+    const rules=await net.getSessionRules()
+    if(rules.some(r=>r.id===tab.id&&r.condition.tabIds?.includes(tab.id)))
+      await fitPortrait(w.id,tab.id)
+  }catch{} // The window may have closed during the lookup.
+})
+
 // Session rules identify the exact tabs created by openMobile, across navigations.
 chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
   if(!sender.tab||sender.origin!=='https://x.com')return
@@ -73,14 +113,16 @@ chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
   if(ready&&launch){
     launches.delete(sender.tab.id)
   }
-  if(!enter&&msg.action!=='isPortrait')return
+  if(!enter&&msg.action!=='fitPortrait'&&msg.action!=='isPortrait')return
   const id=sender.tab.id
   net.getSessionRules().then(async rules=>{
     const allowed=rules.some(rule=>rule.id===id&&rule.condition.tabIds?.includes(id))
+    if(allowed&&msg.action==='fitPortrait')await fitPortrait(sender.tab.windowId,id,msg)
     if(allowed&&enter){
       if(pending.has(id))return reply(true)
       pending.add(id)
       try{
+        await fitPortrait(sender.tab.windowId,id)
         const launch={url:msg.url}
         launches.set(id,launch)
         setTimeout(()=>{if(launches.get(id)===launch)launches.delete(id)},60000)

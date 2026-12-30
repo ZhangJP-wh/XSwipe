@@ -8,8 +8,23 @@
     }
     document.addEventListener('playing',ready,true)
   }
-  let enabled=false
-  chrome.runtime.sendMessage({action:'isPortrait'}).then(ok=>{enabled=ok===true}).catch(()=>{})
+  let enabled=false,timer
+  function check(){
+    if(!enabled||document.fullscreenElement)return
+    const width=innerWidth,height=innerHeight
+    if(width<=460&&height>=width*1.5&&width>=320)return
+    chrome.runtime.sendMessage({action:'fitPortrait',width,height}).catch(()=>{})
+  }
+  window.addEventListener('resize',()=>{
+    if(!enabled)return
+    clearTimeout(timer)
+    timer=setTimeout(check,120)
+  })
+  window.addEventListener('pageshow',check)
+  chrome.runtime.sendMessage({action:'isPortrait'}).then(ok=>{
+    enabled=ok===true
+    check()
+  }).catch(()=>{})
 
   function clickedVideo(e){
     const box=e.target.closest('[data-testid="videoPlayer"],[data-testid="videoComponent"],[aria-label="嵌入式视频"],[aria-label="Embedded video"]')
