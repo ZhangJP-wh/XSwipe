@@ -55,13 +55,52 @@
     wheel()
   }
 
+  function toggle(v,paused=v.paused){
+    if(paused)v.play().catch(()=>{})
+    else v.pause()
+  }
+  let first
+  function surface(e){
+    if(!viewer()||e.button!==0||e.metaKey||e.altKey||e.ctrlKey||e.shiftKey)return
+    const v=currentVideo()
+    if(!v)return
+    const control=e.target.closest?.('button,a,input,textarea,select,[contenteditable="true"],[role="button"],[role="link"],[role="menu"],[role="slider"],[role="textbox"],[data-testid="videoControls"]')
+    if(control&&!control.contains(v))return
+    const r=v.getBoundingClientRect()
+    if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom&&
+       (e.target===v||document.elementsFromPoint(e.clientX,e.clientY).includes(v)))return v
+  }
+  window.addEventListener('click',e=>{
+    const v=surface(e)
+    if(!v){first=null;return}
+    if(e.detail===1)first={v,paused:v.paused,src:v.currentSrc}
+    if(e.detail===2&&first?.v===v){
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+  },true)
+  window.addEventListener('dblclick',e=>{
+    const v=surface(e)
+    if(!v)return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    // A native first click may already have changed playback.
+    toggle(v,first?.v===v&&first.src===v.currentSrc?first.paused:v.paused)
+    first=null
+  },true)
   window.addEventListener('keydown',e=>{
     if(!viewer()||e.isComposing||e.metaKey||e.altKey||e.ctrlKey||e.shiftKey||
-       !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return
+       ![' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return
     const target=e.composedPath()[0]
     if(target.isContentEditable||target.closest?.('input,textarea,select,[role="textbox"],[role="menu"],[role="listbox"],[role="slider"]'))return
     const video=currentVideo()
     if(!video)return
+    if(e.key===' '){
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if(!e.repeat)toggle(video)
+      return
+    }
     const vertical=e.key==='ArrowUp'||e.key==='ArrowDown'
     if(!vertical&&(!Number.isFinite(video.duration)||video.duration<=0))return
     e.preventDefault()

@@ -28,23 +28,23 @@ chrome.action.onClicked.addListener(async tab=>{
   pending.add(tab.id)
   try{
     const target=resolveTarget(tab)
-    await openMobile(target)
-    const url=await target
-    if(url!==home)chrome.tabs.sendMessage(tab.id,{action:'handoff',url}).catch(()=>{})
+    await openMobile(target,tab.id)
   }finally{pending.delete(tab.id)}
 })
 
-async function openMobile(url,bounds={},source){
-   const w=await chrome.windows.create({type:'popup',width:390,height:850,...bounds,url:'about:blank'})
+async function openMobile(url,desktop){
+   const w=await chrome.windows.create({type:'popup',width:390,height:850,url:'about:blank'})
    const id=w.tabs[0].id
    const ua='Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Mobile Safari/537.36'
    const headers=[{header:'user-agent',operation:'set',value:ua},...['sec-ch-ua','sec-ch-ua-platform','sec-ch-ua-mobile'].map(header=>({header,operation:'remove'}))]
    await net.updateSessionRules({removeRuleIds:[id],addRules:[{id,action:{type:'modifyHeaders',requestHeaders:headers},condition:{tabIds:[id],urlFilter:'|https://x.com/',resourceTypes:['main_frame','xmlhttprequest']}}]})
-   if(source){
-     transfers.set(id,source)
-     setTimeout(()=>transfers.delete(id),60000)
+   const target=await url
+   if(desktop&&target!==home){
+     const launch={source:desktop,url:target}
+     launches.set(id,launch)
+     setTimeout(()=>{if(launches.get(id)===launch)launches.delete(id)},60000)
    }
-   await navigate(id,await url)
+   await navigate(id,target)
 }
 
 async function navigate(id,url){
@@ -57,44 +57,54 @@ async function navigate(id,url){
    await chrome.tabs.update(id,{url:destination.href})
 }
 
-// Navigate from Chrome just as we do for a direct toolbar launch.
-chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
-  if(msg.action!=='startVideo'||!viewer.test(msg.url)||
-     sender.url!=='https://x.com/home#xswipe-start'||!sender.tab)return
-  openMobile(msg.url).then(async()=>{
-    reply(true)
-    const old=await chrome.tabs.get(sender.tab.id)
-    if(old.url===sender.url)await chrome.tabs.remove(old.id)
-  },()=>reply(false)).catch(()=>{})
-  return true
-})
-
-const transfers=new Map()
-chrome.tabs.onRemoved.addListener(id=>transfers.delete(id))
-
 // Session rules identify the exact tabs created by openMobile, across navigations.
 chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
   if(!sender.tab||sender.origin!=='https://x.com')return
-  const enter=msg.action==='enterFeed'&&viewer.test(msg.url)
+  const enter=(msg.action==='enterFeed'||msg.action==='startVideo'&&sender.url===home)&&viewer.test(msg.url)
   const ready=msg.action==='viewerReady'
-  if(!enter&&!ready&&msg.action!=='isPortrait')return
+  const launch=launches.get(sender.tab.id)
+  if(launch&&msg.action==='missing'&&!launch.retried){
+    launch.retried=true
+    chrome.tabs.reload(sender.tab.id,{bypassCache:true}).catch(()=>{})
+    return
+  }
+  if(ready&&launch){
+    launches.delete(sender.tab.id)
+    if(launch.source)chrome.tabs.sendMessage(launch.source,{action:'handoff',url:launch.url}).catch(()=>{})
+  }
+  if(!enter&&msg.action!=='isPortrait')return
   const id=sender.tab.id
   net.getSessionRules().then(async rules=>{
     const allowed=rules.some(rule=>rule.id===id&&rule.condition.tabIds?.includes(id))
-    if(allowed&&enter&&!pending.has(id)){
+    if(allowed&&enter){
+      if(pending.has(id))return reply(true)
       pending.add(id)
       try{
-        const {width,height,left,top}=await chrome.windows.get(sender.tab.windowId)
-        await openMobile(msg.url,{width,height,left,top},{id,url:sender.url,windowId:sender.tab.windowId})
+        const launch={url:msg.url}
+        launches.set(id,launch)
+        setTimeout(()=>{if(launches.get(id)===launch)launches.delete(id)},60000)
+        await navigate(id,msg.url)
       }finally{pending.delete(id)}
-    }
-    if(allowed&&ready&&transfers.has(id)){
-      const old=transfers.get(id)
-      transfers.delete(id)
-      const tab=await chrome.tabs.get(old.id)
-      if(tab.url===old.url&&tab.windowId===old.windowId&&!tab.pendingUrl)await chrome.tabs.remove(old.id)
     }
     reply(allowed)
   }).catch(()=>reply(false))
   return true
+})
+
+// Only the newly created viewer can request frames from its source tab.
+const launches=new Map()
+chrome.tabs.onRemoved.addListener(id=>launches.delete(id))
+chrome.runtime.onConnect.addListener(port=>{
+  const tab=port.sender?.tab
+  const launch=launches.get(tab?.id)
+  if(port.name!=='preview'||!launch?.source||port.sender.frameId!==0||
+     port.sender.origin!=='https://x.com'||new URL(port.sender.url).pathname.toLowerCase()!==new URL(launch.url).pathname.toLowerCase()){
+    port.disconnect()
+    return
+  }
+  const source=chrome.tabs.connect(launch.source,{name:launch.url,frameId:0})
+  source.onMessage.addListener(data=>port.postMessage(data))
+  port.onMessage.addListener(()=>source.postMessage(true))
+  port.onDisconnect.addListener(()=>source.disconnect())
+  source.onDisconnect.addListener(()=>port.disconnect())
 })

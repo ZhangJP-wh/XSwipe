@@ -2,17 +2,28 @@
  const mobile=/^#xswipe-(\d+)$/.exec(location.hash)
  if(mobile){
    const id=location.pathname.match(/status\/(\d+)/)?.[1]
-   let tries=0
+   const preview=previewViewer()
+   let tries=0,missing=false
+   const finish=()=>{preview.stop();stop()}
+   document.addEventListener('playing',e=>{
+     if(e.target.tagName==='VIDEO')preview.stop()
+   },true)
    const resume=()=>{
-     if(++tries>60||!location.pathname.includes('/status/'+id)||(new URLSearchParams(location.search).get('currentTweet')||id)!==id)return stop()
+     if(!missing&&/^(未找到页面|找不到页面|Page not found)\s*\/\s*X/i.test(document.title)){
+       missing=true
+       preview.stop()
+       chrome.runtime.sendMessage({action:'missing'}).catch(()=>{})
+     }
+     if(++tries>240||!location.pathname.includes('/status/'+id)||(new URLSearchParams(location.search).get('currentTweet')||id)!==id)return finish()
      const v=[...document.querySelectorAll('video')].find(x=>{
        const r=x.getBoundingClientRect()
        return r.width>100&&r.top<innerHeight&&r.bottom>0&&r.right>0&&r.left<innerWidth
      })
      if(!v||v.readyState<1)return
      stop()
-     const t=Number(mobile[1])/1000
+     const t=preview.time??Number(mobile[1])/1000
      if(t>0&&t<v.duration)v.currentTime=t
+     if(!v.paused&&v.readyState>=3)preview.stop()
      if(v.paused){v.muted=true;v.play().catch(()=>{})}
    }
    function stop(){
@@ -82,9 +93,13 @@
    if(match)return makeItem(match,v)
    }
  }
+ chrome.runtime.onConnect.addListener(port=>{
+   if(!selected?.v||selected.url!==port.name||selected.v.paused||!selected.v.isConnected)return port.disconnect()
+   sendPreview(port,selected.v)
+ })
  chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
    if(msg.action==='handoff'){
-     if(selected?.url===msg.url)selected.v?.pause()
+     if(selected?.url===msg.url&&selected.v?.currentSrc===selected.src)selected.v?.pause()
      selected=null
      return
    }
@@ -96,6 +111,7 @@
      if(!post||post.querySelector(media))selected=makeItem(route)
    }
    selected ||= findVideo(false)
+   if(selected)selected.src=selected.v?.currentSrc
    reply(selected?.url||false)
  })
  if(location.pathname==='/home'&&location.hash==='#xswipe-start'){
